@@ -4,14 +4,19 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
 from typing import Any
 
 from openai import OpenAI
 
-MODEL = os.getenv("OPENAI_MODEL", "gpt-5.6")
+# gpt-5.6 (Sol) je flagship za $5/$30 za MTok. Pro tuhle triviální úlohu
+# je gpt-5.6-luna ($0.20/$1.20) prakticky stejně spolehlivý a ~25x levnější model.
+MODEL = os.getenv("OPENAI_MODEL", "gpt-5.6-luna")
+REASONING_EFFORT = os.getenv("OPENAI_REASONING_EFFORT", "low")
 MAX_TOOL_ROUNDS = 10
+MAX_OUTPUT_TOKENS = 2048
 
 INSTRUCTIONS = """
 Odpovídej česky.
@@ -64,10 +69,34 @@ def calculate(a: float, b: float, operation: str) -> float:
     if operation == "power":
         if abs(b) > 100:
             raise ValueError("Exponent je příliš velký.")
+        if a == 0 and b < 0:
+            raise ValueError("Nelze umocnit nulu na záporný exponent.")
+        if a < 0 and not float(b).is_integer():
+            raise ValueError("Záporné číslo nelze umocnit na necelé číslo.")    
         return a**b
 
     raise ValueError(f"Neznámá operace: {operation}")
 
+def _validate_arguments(arguments: dict[str, Any]) -> dict[str, Any]:
+    """Kontrola vstupů se srozumitelnou hláškou, kterou model umí opravit."""
+    missing = [key for key in ("a", "b", "operation") if key not in arguments]
+    if missing:
+        raise ValueError(f"Chybí povinné argumenty: {', '.join(missing)}.")
+ 
+    numbers = {}
+    for key in ("a", "b"):
+        value = arguments[key]
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"Argument '{key}' musí být číslo, přišlo {value!r}.")
+        if not math.isfinite(value):
+            raise ValueError(f"Argument '{key}' musí být konečné číslo.")
+        numbers[key] = value
+ 
+    operation = arguments["operation"]
+    if not isinstance(operation, str):
+        raise ValueError("Argument 'operation' musí být řetězec.")
+ 
+    return {"a": numbers["a"], "b": numbers["b"], "operation": operation}
 
 def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     """Najde správnou Python funkci a zavolá ji."""
@@ -81,9 +110,30 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             operation=arguments["operation"],
         )
         return {"ok": True, "result": result}
-    except (KeyError, TypeError, ValueError, OverflowError) as exc:
+    except (ArithmeticError, TypeError, ValueError) as exc:
         return {"ok": False, "error": str(exc)}
 
+def _serialize(payload: dict[str, Any]) -> str:
+    """allow_nan=False jako poslední pojistka proti nevalidnímu JSON."""
+    try:
+        return json.dumps(payload, ensure_ascii=False, allow_nan=False)
+    except (TypeError, ValueError):
+        return json.dumps(
+            {"ok": False, "error": "Výsledek nelze serializovat do JSON."},
+            ensure_ascii=False,
+        )
+ 
+ 
+def _final_text(response: Any) -> str:
+    """Rozpozná useknutou odpověď místo tichého vrácení půlky textu."""
+    if getattr(response, "status", None) == "incomplete":
+        reason = getattr(response, "incomplete_details", None)
+        raise RuntimeError(f"Odpověď je neúplná: {reason}")
+ 
+    text = response.output_text
+    if not text:
+        raise RuntimeError("Model nevrátil textovou odpověď.")
+    return text
 
 def ask_llm(prompt: str) -> str:
     """Spustí dialog s LLM včetně případných kol volání nástrojů."""
@@ -94,17 +144,22 @@ def ask_llm(prompt: str) -> str:
         instructions=INSTRUCTIONS,
         input=prompt,
         tools=TOOLS,
-        tool_choice="auto",
+        max_output_tokens=MAX_OUTPUT_TOKENS,
+        reasoning={"effort": REASONING_EFFORT},
+        store=True,
     )
 
-    for _ in range(MAX_TOOL_ROUNDS):
+    rounds = 0
+    while True:
         tool_calls = [item for item in response.output if item.type == "function_call"]
 
         # Žádný další nástroj není potřeba, model už vytvořil finální odpověď.
         if not tool_calls:
-            if not response.output_text:
-                raise RuntimeError("Model nevrátil textovou odpověď.")
-            return response.output_text
+            return _final_text(response)
+ 
+        if rounds >= MAX_TOOL_ROUNDS:
+            raise RuntimeError("Překročen maximální počet kol volání nástrojů.")
+        rounds += 1
 
         tool_outputs: list[dict[str, Any]] = []
 
@@ -128,7 +183,7 @@ def ask_llm(prompt: str) -> str:
                 {
                     "type": "function_call_output",
                     "call_id": tool_call.call_id,
-                    "output": json.dumps(result, ensure_ascii=False),
+                    "output": _serialize(result),
                 }
             )
 
@@ -139,11 +194,10 @@ def ask_llm(prompt: str) -> str:
             previous_response_id=response.id,
             input=tool_outputs,
             tools=TOOLS,
-            tool_choice="auto",
+            max_output_tokens=MAX_OUTPUT_TOKENS,
+            reasoning={"effort": REASONING_EFFORT},
+            store=True,
         )
-
-    raise RuntimeError("Překročen maximální počet kol volání nástrojů.")
-
 
 def main() -> int:
     if not os.getenv("OPENAI_API_KEY"):
@@ -157,6 +211,8 @@ def main() -> int:
     if not prompt:
         print("Dotaz nesmí být prázdný.", file=sys.stderr)
         return 2
+
+    client = OpenAI(timeout=60.0, max_retries=3)
 
     try:
         print(ask_llm(prompt))
