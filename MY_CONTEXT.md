@@ -2,9 +2,6 @@
 
 Poslední aktualizace: 2026-12-20
 
-> Značky: ⚠ = předpoklad k ověření · ❓ = chybí, doplň. Po vyřešení značku smaž.
-> U stavů je v závorce datum, ke kterému údaj platí.
-
 ## Kdo jsem
 
 - Jméno: David (oslovení: Dave)
@@ -87,9 +84,9 @@ Pořadí priorit 2 a 3 je odhad podle poslední aktivity ⚠.
 
 | Účel | Nástroj nebo umístění | Relevantní odkaz či identifikátor |
 |---|---|---|
-| Úkoly | ❓ centrální správce úkolů nemám doložený | Zatím stavové soubory v projektech: `kickoff.md`, `DECISIONS.md`, `HANDOFF_PROMPT.md` |
+| Úkoly | Claude agent | Zatím stavové soubory v projektech: `kickoff.md`, `DECISIONS.md`, `HANDOFF_PROMPT.md` |
 | Dokumentace | Markdown v repozitářích, Google Drive | `AI_Vision_Master_Prompt.md`, zadání pro Cursor, složka `vymahani`, sheet „Railreklam“ |
-| Komunikace | E-mail ⚠, chat ❓ | Objednávky BTM z e-mailu se propisují do sheetu „Railreklam“ |
+| Komunikace | david.libiger@gmail.com  | Objednávky BTM z e-mailu se propisují do sheetu „Railreklam“ |
 | Kód a výstupy | GitHub (účet `libigerd`), lokálně na Macu | `/Users/obelix/CODE/…`, `/Users/obelix/AngularApp/…` |
 | Data a hosting | Supabase, Vercel, Google Drive, externí disk LaCie | „živá Supabase“ (MetroView), EU Frankfurt (CogniTrainee) |
 | Vývoj a AI | Cursor (hlavní IDE), Claude, Warp, Ollama + Qwen2.5-Coder 32B (offline) | Figma přes MCP, ElevenLabs (placený účet) |
@@ -108,7 +105,6 @@ Při rozporu zdrojů upozorni na rozdíl a uveď jejich data. Pevná pravidla p�
   - Ceník v MetroView vidí a upravuje jen Admin.
   - Neměň Python GPU analysis server (CogniTrainee) ani archiv `ai-vision_old` na disku LaCie.
   - Osobní údaje dlužníků neopouštějí projekt pohledávek (GDPR).
-  - Rozpočet: ❓ doplň.
 - Podrobné pracovní postupy najdeš v: `AI_Vision_Master_Prompt.md` (AI Vision), zadání pro Cursor + `kickoff.md` (MetroView), `HANDOFF_PROMPT.md` (CogniTrainee).
 
 ## Slovník a přiřazení témat
